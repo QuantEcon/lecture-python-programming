@@ -1,0 +1,115 @@
+# QuantEcon/lecture-python-programming's caller, for its cutover to
+# QuantEcon/lectures (QuantEcon/project-monorepo#86): QuantEcon/actions'
+# templates/deploy-release.yml at v0 (v0.26.0), copied below the
+# line, as QuantEcon/lecture-dp holds it (QuantEcon/project-monorepo#85).
+# From the cutover, the releases it deploys come from QuantEcon/lectures'
+# publish.yml, made with the quantecon-lectures App's token. Dispatched with
+# an earlier tag, a native release's included, it puts that release's site
+# back, and its notebooks: the rollback. The App's releases, and native ones
+# such as publish-2026dec07 (the latest when this was written), each hold one
+# archive, lecture-python-programming-html-*, with the notebooks under
+# _notebooks/.
+# Two changes from the template: `permissions: {}` at the top, and its
+# prerequisite 6: the three lines below are uncommented, naming
+# QuantEcon/lecture-python-programming.notebooks, which
+# QUANTECON_SERVICES_PAT already pushes to (in the native publish.yml). Each
+# release mirrors the notebooks there: environment.yml, the old README and
+# any notebook the release lacks are deleted, and a README the deploy writes
+# takes the old one's place.
+# It runs nothing until it is dispatched, or until a release is published
+# for a tag on a commit that holds this file: a release event runs the copy
+# at the tagged commit (prerequisite 5), and no native release's commit has
+# one. Prerequisite 4: the native publish.yml is disabled at the cutover,
+# before the first publish from QuantEcon/lectures.
+# ---------------------------------------------------------------------------
+# Deploy Release Workflow (GitHub Pages)
+#
+# For a lecture repository whose site is built elsewhere and arrives as one
+# of its releases: it deploys that release to GitHub Pages, and rolls back by
+# deploying an earlier one. It calls the reusable workflow
+# quantecon/actions/.github/workflows/deploy-release.yml, which restores the
+# release's site (restore-gh-pages) and deploys it (publish-gh-pages); see
+# docs/user/workflows/deploy-release.md in QuantEcon/actions.
+#
+#   On a release published for a `publish-*` tag, it deploys that release,
+#   through a run of its own: the release's run dispatches this workflow on
+#   the default branch with the release's tag, and waits for that run. A
+#   deploy on the release event itself, at a commit already deployed, can
+#   report success and change nothing (QuantEcon/actions#366).
+#   On a dispatch with a tag, it deploys that tag's release: the rollback.
+#   With notebooks-repository, that release's notebooks go back too.
+#     gh workflow run deploy-release.yml -f tag=publish-2026-11-27
+#   Either way the deploy is then read back from the site, and the run fails
+#   if the site does not serve it.
+#
+# A repository that builds and publishes its own site uses publish.yml, and
+# restore.yml to put an earlier release back, instead of this file.
+#
+# Copy to your repository as .github/workflows/deploy-release.yml.
+#
+# Prerequisites:
+#   1. Releases that hold the site, as publish-gh-pages' release mode makes
+#      them: an archive, its checksum and a manifest.
+#   2. GitHub Pages with Source → "GitHub Actions" (Settings → Pages). The
+#      deploy runs on the default branch, which the github-pages environment
+#      admits by default: no tag pattern is needed there.
+#   3. A release made by GITHUB_TOKEN starts no workflow, so the release must
+#      come from a person, an App or another token.
+#   4. No other workflow here that deploys on a `publish*` tag: a release
+#      creates its tag, and a publish.yml that runs on the tag's push would
+#      build the frozen source and could deploy over this one (at a commit
+#      already deployed, Pages can drop it instead: QuantEcon/actions#379).
+#      Disable it (Actions → the workflow → Disable workflow): removing the
+#      file protects only tags on later commits.
+#   5. This file, under this name, on the default branch, with its
+#      workflow_dispatch input `tag`: a release dispatches it there. And at
+#      the commit each release's tag points at: a release event starts the
+#      workflow from the tagged commit.
+#   6. Only for a series whose Colab links open a companion repository, such
+#      as QuantEcon/lecture-python-intro.notebooks: uncomment the three lines
+#      below (notebooks-repository, secrets: and notebooks-token). The
+#      repository must exist and be public, and may be empty; the release's
+#      site must hold its notebooks under _notebooks/; and the secret must be
+#      a token that can push there: an organisation token that can, as below,
+#      or, narrower, a fine-grained token with Contents read and write on that
+#      repository alone. Each release then mirrors every *.ipynb under
+#      _notebooks/ into it, deleting any other file there, an environment.yml
+#      included. A rollback puts that release's notebooks back too.
+#
+# Versions: @v0 = the workflow at the latest 0.x release (floating). Pinning
+# it at @v0.x.y pins the workflow's jobs, but the actions inside it still run
+# at @v0 (docs/user/versioning.md in QuantEcon/actions). Releases at:
+#   https://github.com/quantecon/actions/releases
+
+name: Deploy Release
+
+# Nothing by default; the one job below grants what it needs.
+permissions: {}
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'The tag of the release to deploy, such as publish-2026-11-27'
+        required: true
+        type: string
+
+jobs:
+  deploy:
+    # A called workflow gets at most what its caller grants, and a run whose
+    # called jobs ask for more fails at startup, a rollback's too: reading
+    # the release, the dispatch a release makes, and the Pages deploy.
+    permissions:
+      contents: read            # Required to read the release
+      actions: write            # Required to dispatch the deploy on a release event
+      pages: write              # Required for GitHub Pages deployment
+      id-token: write           # Required for GitHub Pages OIDC
+    uses: quantecon/actions/.github/workflows/deploy-release.yml@v0
+    with:
+      tag: ${{ inputs.tag }}
+      # asset-name: 'lecture-python-html'   # Only if a release holds two archives for its tag
+      notebooks-repository: 'QuantEcon/lecture-python-programming.notebooks'   # Prerequisite 6
+    secrets:
+      notebooks-token: ${{ secrets.QUANTECON_SERVICES_PAT }}   # Can push to notebooks-repository
