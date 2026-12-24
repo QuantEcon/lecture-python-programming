@@ -75,9 +75,11 @@ name: Auto-close
 # close. GITHUB_TOKEN's own events start no workflow, so the close does not
 # start any other.
 #
-# Copied from QuantEcon/test-lecture-dp, where it was tested live; only this
-# paragraph differs. The test of the script's decisions, against recorded API
-# responses, is there: .github/tests/auto-close/test_auto_close.py.
+# Copied from QuantEcon/test-lecture-dp, where it was tested live. Two things
+# differ: this paragraph, and the comment's advice on moving a change to
+# QuantEcon/lectures, which names tools/port there and this series' key
+# (SITE below). The test of the script's decisions, against recorded API
+# responses, is in that repository: .github/tests/auto-close/test_auto_close.py.
 
 on:
   pull_request_target:
@@ -118,8 +120,9 @@ jobs:
       # delivered (.relay/delivered.json), which sets what the next delivery
       # deletes.
       PREFIXES: 'lectures/ .relay/'
-      # Where the comment sends the author.
+      # Where the comment sends the author, and this series' key there.
       MONOREPO: QuantEcon/lectures
+      SITE: programming
     steps:
       - name: Close a pull request that touches what only the relay changes, unless it is the relay's
         shell: bash
@@ -189,7 +192,7 @@ jobs:
           $marker
           Thank you for this pull request. This series is now built and published from [$MONOREPO]($server/$MONOREPO), as the note at the top of [this repository's README]($server/$repo#readme) says. Its lectures are no longer edited here: what is under $in_comment changes only when $MONOREPO delivers a new copy. This pull request changes files there, so it has been closed.
 
-          Please propose the change in $MONOREPO instead: its [contributing guide]($server/$MONOREPO/blob/main/CONTRIBUTING.md#proposing-a-change-to-a-lecture) says how, and where each lecture is edited. A lecture keeps its path there, \`lectures/<name>.md\`, so a change to a lecture's text can usually be ported as it is: in a clone of $MONOREPO, run \`gh pr diff $NUMBER --repo $repo | git apply -3\`. The table of contents and the configuration are under \`sites/\` there, and figures may sit elsewhere, so port those by hand. A change to this repository's other files is welcome in a pull request of its own.
+          Please propose the change in $MONOREPO instead: its [contributing guide]($server/$MONOREPO/blob/main/CONTRIBUTING.md#proposing-a-change-to-a-lecture) says how, and where each lecture is edited. To move this pull request's changes there, run \`tools/port $SITE $NUMBER\` in a clone of $MONOREPO (it uses \`gh\` and \`uv\`): on a new branch, it puts each change where that repository keeps the file, and says which ones need a hand. A change to this repository's other files is welcome in a pull request of its own.
 
           <sub>Closed by this repository's [auto-close workflow]($server/$repo/actions/runs/$GITHUB_RUN_ID).</sub>
           EOF

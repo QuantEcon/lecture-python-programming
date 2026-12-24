@@ -1,5 +1,7 @@
 # Python Programming for Economics and Finance - Lecture Series
 
+**The lectures are no longer edited or published from this repository.** They are edited in [QuantEcon/lectures](https://github.com/QuantEcon/lectures), which builds the site. The `lectures/` folder here is a copy it delivers, and a pull request here that changes that folder is closed automatically. Make a change to a lecture in QuantEcon/lectures instead, following its `CONTRIBUTING.md`. What follows describes how the series was built from this repository before the move.
+
 This repository contains QuantEcon's Python Programming lecture series built using Jupyter Book. The lectures are written in MyST Markdown format and compiled into HTML, PDF, and Jupyter notebook formats.
 
 Always reference these instructions first and fallback to search or bash commands only when you encounter unexpected information that does not match the info here.
