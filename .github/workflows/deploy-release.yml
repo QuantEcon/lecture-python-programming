@@ -4,17 +4,18 @@
 # line, as QuantEcon/lecture-dp holds it (QuantEcon/project-monorepo#85).
 # From the cutover, the releases it deploys come from QuantEcon/lectures'
 # publish.yml, made with the quantecon-lectures App's token. Dispatched with
-# an earlier tag, a native release's such as publish-2026dec07 included, it
-# puts that release's site back, and its notebooks: the rollback. The App's
-# releases and the final native one, publish-2026dec07, each hold one archive,
-# lecture-python-programming-html-*, with the notebooks under _notebooks/.
+# an earlier tag, a native release's included, it puts that release's site
+# back, and its notebooks: the rollback. The App's releases, and native ones
+# such as publish-2026dec07 (the latest when this was written), each hold one
+# archive, lecture-python-programming-html-*, with the notebooks under
+# _notebooks/.
 # Two changes from the template: `permissions: {}` at the top, and its
 # prerequisite 6: the three lines below are uncommented, naming
 # QuantEcon/lecture-python-programming.notebooks, which
-# QUANTECON_SERVICES_PAT already pushes to (the native publish.yml, last on
-# 2026-12-07). Each release mirrors the notebooks there: environment.yml, the
-# old README and any notebook the release lacks (parallelization.ipynb) are
-# deleted, and a README the deploy writes takes the old one's place.
+# QUANTECON_SERVICES_PAT already pushes to (in the native publish.yml). Each
+# release mirrors the notebooks there: environment.yml, the old README and
+# any notebook the release lacks are deleted, and a README the deploy writes
+# takes the old one's place.
 # It runs nothing until it is dispatched, or until a release is published
 # for a tag on a commit that holds this file: a release event runs the copy
 # at the tagged commit (prerequisite 5), and no native release's commit has
