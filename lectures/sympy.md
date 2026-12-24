@@ -326,8 +326,8 @@ $$
 ```{code-cell} ipython3
 λ = symbols('lambda')
 
-# We refine the symbol x to positive integers
-x = Symbol('x', integer=True, positive=True)
+# We refine the symbol x to nonnegative integers
+x = Symbol('x', integer=True, nonnegative=True)
 pmf = λ**x * exp(-λ) / factorial(x)
 pmf
 ```
@@ -439,7 +439,7 @@ moment(X, 1)
 E(X**t)
 ```
 
-Using the `integrate` function, we can derive the cumulative density function of the exponential distribution with $\lambda = 0.5$
+Using the `integrate` function, we can derive the cumulative distribution function of the exponential distribution with $\lambda = 0.5$
 
 ```{code-cell} ipython3
 λ_pdf = pdf.subs(λ, 1/2)
@@ -687,7 +687,7 @@ First, we define the binomial distribution
 ```{code-cell} ipython3
 n, x, θ = symbols('n x θ')
 
-binomial_factor = (factorial(n)) / (factorial(x)*factorial(n-r))
+binomial_factor = factorial(n) / (factorial(x) * factorial(n - x))
 binomial_factor
 ```
 
