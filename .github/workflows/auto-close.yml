@@ -1,0 +1,205 @@
+name: Auto-close
+
+# A series' pull requests after its cutover (QuantEcon/project-monorepo#82,
+# step 4). The series' lectures are edited in QuantEcon/lectures, and its
+# lectures/ tree here changes only by the relay's deliveries: pull requests
+# the quantecon-lectures App opens from a branch of this repository and
+# merges by rebase (QuantEcon/lectures' .github/workflows/relay.yml), which
+# also write the relay's record, .relay/delivered.json. Any other pull
+# request that touches lectures/ or .relay/ (PREFIXES below) is closed, with
+# a comment that sends its author to QuantEcon/lectures. One that touches
+# neither is left open.
+#
+# WHAT IT READS: the pull request, its list of changed files and its
+# comments, through the API, and nothing else. It never checks out the pull
+# request or runs anything from it. That is what makes pull_request_target
+# safe here: it runs this repository's copy of the workflow, not the pull
+# request's, with a token that can comment and close, also for a pull
+# request from a fork (the pull_request event would give a fork's run a
+# read-only token). There is no checkout, no action and no secret, and every
+# value reaches the script through `env:`.
+#
+# NEEDS AN ACTIONS POLICY: since 2 December 2026 GitHub blocks
+# pull_request_target in a public repository that has no Actions event
+# policy allowing it, and each run then fails at startup ("GitHub restricts
+# `pull_request_target` on public repositories by default"). This workflow
+# runs only where such a policy allows it, best scoped to this file alone
+# (Settings, Actions, Policies; docs.github.com, "Securely using
+# pull_request_target").
+#
+# THE EVENTS:
+#   opened            the case it is for; a draft is closed too, before its
+#                     author does more work on it.
+#   synchronize       a push: a pull request left open because it touched
+#                     nothing under PREFIXES is closed once a push makes it
+#                     touch something there.
+#   reopened          a closed one reopened, by its author or anyone else, is
+#                     closed again if it still touches PREFIXES, without a
+#                     second comment (the first is found by its marker).
+#   ready_for_review  a draft opened before this workflow was in place.
+#   edited            a change of base alone (the job skips other edits):
+#                     retargeting changes the files a pull request is
+#                     compared on, so one left open against an old branch
+#                     can touch PREFIXES once it targets main.
+# Every base branch: GitHub runs pull_request_target from the default
+# branch's copy of this file, whatever the pull request's base, and a
+# cut-over series takes no lecture change on any branch.
+# There is no `paths:` filter: GitHub evaluates one on the first 300 changed
+# files alone, so a large pull request could slip past it. The script reads
+# the whole list (the API gives up to 3000 files) and checks every path, and
+# a rename's old path too (not a copy's: copying a file out of lectures/
+# leaves lectures/ as it was). A pull request over 3000 files with none of
+# the listed ones under PREFIXES is deliberately not closed on a guess: the
+# run fails, red on the pull request, and its error says what to check.
+#
+# DEPENDABOT: a run that Dependabot starts may get a read-only token (GitHub's
+# rules for Dependabot's runs), and a Dependabot pull request under PREFIXES
+# would then fail at the comment, red and left open. None is expected: a
+# cut-over series removes its dependabot.yml (QuantEcon/project-monorepo#82,
+# step 4).
+#
+# THE EXEMPTION: the relay's own deliveries, which are pull requests opened
+# by the App's bot user. It is recognised by its user id and type, never by
+# its login, which follows the App's name: quantecon-lectures[bot], id
+# 338340370, type Bot (`gh api users/quantecon-lectures%5Bbot%5D`). The job
+# does not start for an event on such a pull request that the bot itself
+# made, so no token is issued for it; the script checks the author again and
+# never writes to the App's pull request. A push to it by anyone else (only
+# someone who can push to this repository can) is reported as a warning and
+# left: the relay merges only the head commit it pushed
+# (`--match-head-commit`), and closes the pull request when that merge is
+# refused.
+#
+# PERMISSIONS: none at the top; the job has pull-requests: write, the one
+# scope that reads the files and comments and writes the comment and the
+# close. GITHUB_TOKEN's own events start no workflow, so the close does not
+# start any other.
+#
+# Copied from QuantEcon/test-lecture-dp, where it was tested live. Two things
+# differ: this paragraph, and the comment's advice on moving a change to
+# QuantEcon/lectures, which names tools/port there and this series' key
+# (SITE below). The test of the script's decisions, against recorded API
+# responses, is in that repository: .github/tests/auto-close/test_auto_close.py.
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+
+permissions: {}
+
+concurrency:
+  group: auto-close-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  auto-close:
+    # Not for an event the relay's bot made on its own pull request (the id
+    # is the RELAY_BOT_ID below), nor for an edit that leaves the base as it
+    # was.
+    if: >-
+      !(github.event.pull_request.user.type == 'Bot' &&
+        github.event.pull_request.user.id == 338340370 &&
+        github.event.sender.id == 338340370) &&
+      (github.event.action != 'edited' || github.event.changes.base)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write      # Read the files and comments, comment and close
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NUMBER: ${{ github.event.pull_request.number }}
+      ACTION: ${{ github.event.action }}
+      SENDER_LOGIN: ${{ github.event.sender.login }}
+      SENDER_ID: ${{ github.event.sender.id }}
+      SENDER_TYPE: ${{ github.event.sender.type }}
+      # The relay's bot user (quantecon-lectures[bot]): the one author whose
+      # pull requests are never closed.
+      RELAY_BOT_ID: '338340370'
+      # The paths that only the relay changes, as a space-separated list of
+      # prefixes: the series' lectures, and the relay's record of what it
+      # delivered (.relay/delivered.json), which sets what the next delivery
+      # deletes.
+      PREFIXES: 'lectures/ .relay/'
+      # Where the comment sends the author, and this series' key there.
+      MONOREPO: QuantEcon/lectures
+      SITE: programming
+    steps:
+      - name: Close a pull request that touches what only the relay changes, unless it is the relay's
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          tmp="${RUNNER_TEMP:-/tmp}/auto-close"
+          mkdir -p "$tmp"
+          # The prefixes as the log ("a/ or b/") and the comment ("`a/` and `b/`") name them.
+          in_log=""
+          in_comment=""
+          for prefix in $PREFIXES; do
+            in_log="${in_log:+$in_log or }$prefix"
+            in_comment="${in_comment:+$in_comment and }\`$prefix\`"
+          done
+
+          gh api "repos/$repo/pulls/$NUMBER" > "$tmp/pr.json"
+          author=$(jq -r '"\(.user.login // "a deleted account") (\(.user.type // "no type"), id \(.user.id // "none"))"' "$tmp/pr.json")
+          echo "#$NUMBER: $ACTION, by $SENDER_LOGIN; the pull request is by $author"
+
+          # The relay's delivery is never closed, whoever made the event.
+          if jq -e --argjson app "$RELAY_BOT_ID" '.user.type == "Bot" and .user.id == $app' "$tmp/pr.json" > /dev/null; then
+            if [ "$SENDER_TYPE" != Bot ] || [ "$SENDER_ID" != "$RELAY_BOT_ID" ]; then
+              echo "::warning::#$NUMBER is the relay's delivery, and $SENDER_LOGIN made this $ACTION event on it: it is left as it is"
+            fi
+            echo "#$NUMBER is the relay's delivery: left as it is."
+            exit 0
+          fi
+
+          state=$(jq -r .state "$tmp/pr.json")
+          if [ "$state" != open ]; then
+            echo "#$NUMBER is $state already: nothing to do."
+            exit 0
+          fi
+
+          gh api --paginate --slurp "repos/$repo/pulls/$NUMBER/files?per_page=100" > "$tmp/files.json"
+          listed=$(jq '[.[][]] | length' "$tmp/files.json")
+          total=$(jq '.changed_files' "$tmp/pr.json")
+          # Each path under a prefix, or renamed from one (a copy's source is left as it was).
+          jq --arg prefixes "$PREFIXES" '
+            ($prefixes | split(" ") | map(select(. != ""))) as $p
+            | [.[][]
+               | select([.filename, (if .status == "renamed" then .previous_filename // empty else empty end)]
+                        | any(. as $f | $p | any(. as $q | $f | startswith($q))))
+               | .filename]' "$tmp/files.json" > "$tmp/touched.json"
+          touched=$(jq length "$tmp/touched.json")
+
+          if [ "$touched" = 0 ]; then
+            if [ "$listed" -lt "$total" ]; then
+              echo "::error::GitHub lists $listed of the $total files #$NUMBER changes (its API stops at 3000), and none of those is under $in_log, so it is left open rather than closed on a guess. List all its files in a clone (git diff --name-only against its base) and, if any is under $in_log, close it by hand with the pointer to $MONOREPO."
+              exit 1
+            fi
+            echo "#$NUMBER changes $total files, none under $in_log: left open."
+            exit 0
+          fi
+          # Each path quoted, so that none can start a line with a workflow command.
+          echo "#$NUMBER's changed files under $in_log: $touched of $total; the first 20:"
+          jq -r '.[:20][] | "  - " + @json' "$tmp/touched.json"
+
+          marker='<!-- auto-close: lectures -->'
+          gh api --paginate --slurp "repos/$repo/issues/$NUMBER/comments?per_page=100" > "$tmp/comments.json"
+          if jq -e --arg marker "$marker" 'any(.[][]; .user.login == "github-actions[bot]" and .user.type == "Bot" and (.body | contains($marker)))' "$tmp/comments.json" > /dev/null; then
+            echo "#$NUMBER has the comment already: it is not posted again."
+          else
+            server="${GITHUB_SERVER_URL:-https://github.com}"
+            cat > "$tmp/comment.md" <<EOF
+          $marker
+          Thank you for this pull request. This series is now built and published from [$MONOREPO]($server/$MONOREPO), as the note at the top of [this repository's README]($server/$repo#readme) says. Its lectures are no longer edited here: what is under $in_comment changes only when $MONOREPO delivers a new copy. This pull request changes files there, so it has been closed.
+
+          Please propose the change in $MONOREPO instead: its [contributing guide]($server/$MONOREPO/blob/main/CONTRIBUTING.md#proposing-a-change-to-a-lecture) says how, and where each lecture is edited. To move this pull request's changes there, run \`tools/port $SITE $NUMBER\` in a clone of $MONOREPO (it uses \`gh\` and \`uv\`): on a new branch, it puts each change where that repository keeps the file, and says which ones need a hand. A change to this repository's other files is welcome in a pull request of its own.
+
+          <sub>Closed by this repository's [auto-close workflow]($server/$repo/actions/runs/$GITHUB_RUN_ID).</sub>
+          EOF
+            jq -n --rawfile body "$tmp/comment.md" '{body: $body}' |
+              gh api -X POST "repos/$repo/issues/$NUMBER/comments" --input - > /dev/null
+            echo "Commented on #$NUMBER."
+          fi
+
+          gh api -X PATCH "repos/$repo/pulls/$NUMBER" -f state=closed > /dev/null
+          echo "::notice::Closed #$NUMBER (changed files under $in_log: $touched of $total)"
